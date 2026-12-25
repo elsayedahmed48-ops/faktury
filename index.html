@@ -57,7 +57,7 @@ button{font:inherit;min-height:48px;padding:10px 16px;border-radius:10px;border:
   <div><label for="due">تاريخ الاستحقاق</label><input id="due" type="date"></div>
   <div><label for="pay">طريقة الدفع</label><select id="pay"><option value="transfer">تحويل بنكي</option><option value="cash">كاش</option></select></div></div>
   <div id="acc-box"><label for="account">رقم حسابك البنكي <bdi>Číslo účtu</bdi></label><input id="account" placeholder="123456789/0100"><p id="acc-msg" class="msg" role="status"></p></div>
-  <p id="eet" class="msg" hidden>الدفع الكاش يدخل في تسجيل المبيعات EET 2.0 من 1. 1. 2027. التطبيق لا يسجل فيه، راجع محاسبك.</p>
+  <p id="eet" class="msg" hidden>من 1. 1. 2027 يجب تسجيل الكاش في EET. بعد حفظ الفاتورة اضغط زر «تسجيل في EET» لحظة استلام المبلغ.</p>
   <h2>الخدمة</h2>
   <div class="chips" id="s-chips"></div>
   <div id="items"></div>
@@ -74,6 +74,11 @@ button{font:inherit;min-height:48px;padding:10px 16px;border-radius:10px;border:
   <p class="msg">إيميل الزبون: <bdi id="to" dir="ltr"></bdi></p>
   <div class="acts"><button class="main" id="send">إرسال الفاتورة بالإيميل</button></div>
   <p class="msg" id="how">اختر Mail من القائمة، ثم الصق الإيميل في خانة المستلم. الإيميل يُنسخ تلقائيًا.</p>
+  <div id="e-box"><h2>تسجيل EET</h2><p id="e-state" class="msg" role="status"></p>
+    <div id="e-form"><div class="row"><div><label for="e-at">وقت استلام المبلغ</label><input id="e-at" type="datetime-local"></div>
+    <div><label for="e-sum">المبلغ المستلم <bdi>Kč</bdi></label><input id="e-sum" inputmode="decimal"></div></div></div>
+    <p id="e-err" class="msg bad" role="alert"></p><div class="acts"><button id="e-send"></button></div></div>
+  <button id="e-open" class="quiet">الزبون دفع أمامك بالتحويل أو QR؟ سجّله في EET</button>
   <div class="acts"><button id="copy">نسخ إيميل الزبون</button><button id="save">حفظ PDF</button><button id="paid"></button><button id="dup">فاتورة جديدة بنفس البيانات</button><button id="del" class="bad">حذف</button></div>
 </section>
 
@@ -96,6 +101,13 @@ button{font:inherit;min-height:48px;padding:10px 16px;border-radius:10px;border:
   <div class="acts"><button id="pad-ok">حفظ الإمضاء</button><button id="pad-no">مسح الرسم</button><button data-pick="sign">إمضاء من صورة</button><button data-pick="stamp">ختم من صورة</button></div>
   <p class="msg">للصورة: صوّر الإمضاء أو الختم من فوق على ورقة بيضاء، بدون أي شيء آخر في الصورة.</p>
   <div id="marks"></div><input id="img" type="file" accept="image/*" hidden>
+  <h2>ربط EET</h2><p id="ec-state" class="msg" role="status"></p>
+  <label for="ec-file">ملف الشهادة <bdi>pokladní certifikát (.p12)</bdi></label><input id="ec-file" type="file">
+  <label for="ec-pass">كلمة سر الشهادة</label><input id="ec-pass" type="password" autocomplete="off">
+  <label for="ec-unit">رقم وحدة التسجيل <bdi>Evidenční jednotka</bdi></label><input id="ec-unit" inputmode="numeric" maxlength="9">
+  <label for="ec-pos">اسم الجهاز <bdi>Pokladní zařízení</bdi></label><input id="ec-pos" maxlength="20">
+  <p id="ec-err" class="msg bad" role="alert"></p>
+  <div class="acts"><button id="ec-save">حفظ الربط</button><button id="ec-test">اختبار الاتصال</button><button id="ec-del" class="bad">حذف الشهادة من التليفون</button></div>
   <h2>الخدمات المحفوظة</h2><div id="svcs"></div>
   <h2>نسخة احتياطية</h2><p class="msg">الفواتير محفوظة على هذا التليفون فقط. احفظ نسخة في iCloud كل فترة.</p>
   <div class="acts"><button id="bak">حفظ نسخة</button><button id="res">استرجاع نسخة</button></div><input id="file" type="file" accept=".json,application/json" hidden>
@@ -103,5 +115,5 @@ button{font:inherit;min-height:48px;padding:10px 16px;border-radius:10px;border:
 </main>
 <nav><button data-v="new">فاتورة جديدة</button><button data-v="list">الفواتير</button><button data-v="me">بياناتي</button></nav>
 <div id="toast" role="status" hidden></div>
-<script src="fonts.js"></script><script src="jspdf.umd.min.js"></script><script src="qrcode.js"></script><script src="core.js"></script><script src="app.js"></script>
+<script src="fonts.js"></script><script src="jspdf.umd.min.js"></script><script src="qrcode.js"></script><script src="core.js"></script><script src="eet.js"></script><script src="app.js"></script>
 </body></html>

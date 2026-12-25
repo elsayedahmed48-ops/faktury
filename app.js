@@ -1,6 +1,6 @@
 {
 const $ = id => document.getElementById(id), C = Core, esc = C.esc, KEY = 'faktury_v1';
-const blank = () => ({ me: { days: 14 }, customers: {}, services: [], invoices: [], images: {}, draft: null });
+const blank = () => ({ me: { days: 14 }, customers: {}, services: [], invoices: [], images: {}, eet: { unit: '', pos: 'iPhone1' }, draft: null });
 let db = blank(), current = null, armed = 0;
 try { db = { ...blank(), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { }
 function save() {
@@ -135,7 +135,7 @@ function show(id) {
   $('sheet').innerHTML = C.svg(full(current));
   $('to').textContent = current.customer.email || '—'; $('copy').hidden = $('how').hidden = !current.customer.email;
   $('paid').textContent = current.paid ? 'إلغاء علامة مدفوعة' : 'تم الدفع'; $('del').textContent = 'حذف';
-  go('show');
+  go('show'); drawEet(true);
 }
 const pdfFile = () => new File([C.pdf(full(current))], 'Faktura_' + current.number.replace(/[^\w-]+/g, '-') + '.pdf', { type: 'application/pdf' });
 function download(f) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
@@ -154,8 +154,12 @@ $('send').onclick = async () => {
   toast('تم تنزيل الفاتورة. أرفقها بالرسالة قبل الإرسال.');
 };
 $('save').onclick = async () => { const f = pdfFile(); if (!await share({ files: [f] })) download(f); };
-$('paid').onclick = () => { current.paid = !current.paid; save(); show(current.id); };
+$('paid').onclick = () => {
+  current.paid = !current.paid; save(); show(current.id);
+  if (current.paid && current.pay === 'cash' && C.isoLocal(new Date()) >= Eet.START && !lastEet(current)) toast('لا تنسَ تسجيل الكاش في EET');
+};
 $('del').onclick = () => {
+  if ((current.eet || []).some(r => !r.test)) return toast('الفاتورة مسجلة في EET ولا يمكن حذفها. استخدم إلغاء التسجيل.');
   if (!armed) { armed = 1; $('del').textContent = 'اضغط مرة ثانية للحذف النهائي'; return; }
   db.invoices = db.invoices.filter(i => i !== current); save(); go('list');
 };
@@ -173,7 +177,7 @@ function drawList() {
   $('year').innerHTML = `إجمالي فواتير ${y}: <bdi dir="ltr">${C.money(sum)}</bdi>`;
   const rows = db.invoices.filter(i => (i.number + ' ' + i.customer.name).toLowerCase().includes(q)).reverse();
   const today = C.isoLocal(new Date());
-  $('list').innerHTML = rows.map(i => `<button class="inv" data-id="${esc(i.id)}"><b dir="auto">${esc(i.customer.name)}</b><b dir="ltr">${C.money(C.total(i))}</b><span dir="ltr" style="text-align:right">${esc(i.number)}, ${C.date(i.issued)}</span><span class="${!i.paid && i.due < today ? 'bad' : ''}">${i.paid ? 'مدفوعة' : i.due < today ? 'متأخرة' : 'لم تُدفع'}</span></button>`).join('') || '<p class="msg">لا توجد فواتير.</p>';
+  $('list').innerHTML = rows.map(i => `<button class="inv" data-id="${esc(i.id)}"><b dir="auto">${esc(i.customer.name)}</b><b dir="ltr">${C.money(C.total(i))}</b><span dir="ltr" style="text-align:right">${esc(i.number)}, ${C.date(i.issued)}</span><span class="${!i.paid && i.due < today ? 'bad' : ''}">${i.paid ? 'مدفوعة' : i.due < today ? 'متأخرة' : 'لم تُدفع'}${['pending', 'rejected'].includes(lastEet(i)?.status) ? '، <b class="bad">EET لم يكتمل</b>' : ''}</span></button>`).join('') || '<p class="msg">لا توجد فواتير.</p>';
 }
 $('q').oninput = drawList;
 $('list').onclick = e => { const b = e.target.closest('[data-id]'); if (b) show(b.dataset.id); };
@@ -181,7 +185,7 @@ $('list').onclick = e => { const b = e.target.closest('[data-id]'); if (b) show(
 /* ---------- my details ---------- */
 const MINE = ['ico', 'name', 'street', 'city', 'registry', 'account', 'issuer', 'phone', 'email', 'days'];
 function drawMe() {
-  MINE.forEach(k => $('m-' + k).value = db.me[k] ?? ''); say('m-msg', ''); $('m-err').textContent = ''; acct(); clearPad(); drawMarks();
+  MINE.forEach(k => $('m-' + k).value = db.me[k] ?? ''); say('m-msg', ''); $('m-err').textContent = ''; acct(); clearPad(); drawMarks(); drawLink();
   $('svcs').innerHTML = db.services.map((s, i) => `<div class="svc"><span>${esc(s.name)}, ${esc(s.price)} Kč</span><button class="quiet bad" data-d="${i}">حذف</button></div>`).join('') || '<p class="msg">تُحفظ الخدمات تلقائيًا مع أول فاتورة.</p>';
 }
 function acct() { const a = $('m-account').value.trim(); say('a-msg', a && !C.toIban(a) ? 'رقم الحساب غير صحيح.' : a ? 'صحيح. سيظهر رمز QR Platba على الفاتورة.' : '', a && !C.toIban(a)); }
@@ -222,6 +226,100 @@ $('file').onchange = async e => {
     save(); drawMe(); toast(`تم استرجاع ${add.length} فاتورة`);
   } catch { toast('الملف ليس نسخة احتياطية صحيحة'); }
 };
+
+/* ---------- EET ---------- */
+let cert = null, busy = false, eetArmed = false, eetNow = '';
+// Records made with a test certificate stop counting once a real one is installed.
+const lastEet = inv => (inv.eet || []).filter(r => !cert || r.test === cert.test).pop();
+const when = iso => { const [d, t] = iso.split('T'); return C.date(d) + ' ' + t.slice(0, 5); };
+const localInput = d => Eet.stamp(d).slice(0, 16);
+const WHY = { network: 'لا يوجد اتصال بالخادم.', answer: 'رد غير مفهوم من الخادم.', uuid: 'رد غير مطابق من الخادم.' };
+function drawEet(open) {
+  const r = lastEet(current), cash = current.pay === 'cash';
+  if (open) { eetNow = localInput(new Date()); $('e-at').value = eetNow; const h = C.total(current); $('e-sum').value = String((cash ? Math.round(h / 100) * 100 : h) / 100).replace('.', ','); $('e-err').textContent = ''; $('e-box').hidden = !cash && !r; }
+  $('e-open').hidden = !$('e-box').hidden;
+  eetArmed = false;
+  const test = r?.test ? ' (تجريبي، غير رسمي)' : '', sum = r && `<bdi dir="ltr">${C.money(r.sum)}</bdi>`;
+  $('e-state').innerHTML = !cert ? 'اربط شهادة EET أولًا من صفحة «بياناتي».'
+    : !r ? 'لم تُسجل بعد. سجّلها لحظة استلام المبلغ.'
+    : r.status === 'ok' ? `${r.sum < 0 ? 'تم إلغاء التسجيل' : 'مسجلة'}${test}: ${sum}، ${when(r.at)}<br>كود التأكيد <bdi>POK</bdi>: <bdi dir="ltr" style="overflow-wrap:anywhere">${esc(r.pok)}</bdi>${r.warn ? `<br><span class="bad">تنبيه من EET: <bdi dir="ltr">${esc(r.warn)}</bdi></span>` : ''}`
+    : `<span class="bad">${r.sum < 0 ? 'الإلغاء' : 'التسجيل'} لم يكتمل${test}: ${sum}، ${when(r.at)}. ${WHY[r.err] || `<bdi dir="ltr">${esc(r.err || '')}</bdi>`}</span> المهلة القانونية 48 ساعة من استلام المبلغ.`;
+  const fresh = !r || (r.status === 'ok' && r.sum < 0);
+  $('e-form').hidden = !cert || !fresh;
+  $('e-send').hidden = !cert; $('e-send').disabled = busy;
+  $('e-send').className = r && r.status === 'ok' && r.sum > 0 ? 'bad' : 'main';
+  $('e-send').textContent = busy ? 'جارٍ الإرسال…' : fresh ? 'تسجيل في EET' : r.status === 'ok' ? 'إلغاء التسجيل (storno)' : 'إعادة الإرسال';
+}
+async function push(inv, r) {
+  if (busy) return; busy = true;
+  if (current === inv) drawEet();
+  try {
+    const first = !r.tried, sending = { ...r };
+    r.tried = true;
+    if (first && !save()) { inv.eet.pop(); return; } // must be on disk before it leaves the phone
+    const a = await Eet.send(sending, cert);
+    Object.assign(r, { status: a.status, pok: a.pok, got: a.got, err: a.err, warn: a.warn });
+    if (r.status === 'ok') inv.paid = r.sum > 0;
+    save();
+  } finally { busy = false; if (current === inv) { $('paid').textContent = inv.paid ? 'إلغاء علامة مدفوعة' : 'تم الدفع'; drawEet(); } }
+}
+$('e-open').onclick = () => { $('e-box').hidden = false; drawEet(); };
+$('e-at').oninput = $('e-sum').oninput = () => { if (eetArmed) drawEet(); };
+$('e-send').onclick = () => {
+  const inv = current, r = lastEet(inv);
+  $('e-err').textContent = '';
+  if (r && r.status !== 'ok') return push(inv, r);
+  let sum, at;
+  if (r && r.sum > 0) { sum = -r.sum; at = Eet.stamp(new Date()); }
+  else {
+    const n = C.parseNum($('e-sum').value), v = $('e-at').value, d = v === eetNow ? new Date() : new Date(v);
+    sum = Math.round(n * 100); at = v && Eet.stamp(d);
+    const err = !Eet.okUnit(db.eet.unit) || !Eet.okPos(db.eet.pos) ? 'أكمل بيانات ربط EET في صفحة «بياناتي».'
+      : !(sum > 0) || sum >= 1e10 ? 'راجع المبلغ.' : !v ? 'اكتب وقت استلام المبلغ.' : d > new Date() ? 'وقت الاستلام في المستقبل.'
+      : !cert.test && at.slice(0, 10) < Eet.START ? 'التسجيل في EET يبدأ من 1. 1. 2027.' : new Date(cert.until) < new Date() ? 'انتهت صلاحية الشهادة. ركّب شهادة جديدة.' : '';
+    if (err) { $('e-err').textContent = err; return; }
+  }
+  if (!eetArmed) { eetArmed = true; $('e-send').textContent = `اضغط للتأكيد: ${sum < 0 ? 'إلغاء' : 'إرسال'} ${C.money(Math.abs(sum))} ${cert.test ? 'لخادم الاختبار' : 'لمصلحة الضرائب'}`; return; }
+  const rec = { at, sum, eic: cert.eic, unit: r ? r.unit : db.eet.unit, pos: r ? r.pos : db.eet.pos, num: Eet.saleNumber(inv), test: cert.test, status: 'pending', err: 'network' };
+  inv.eet = [...(inv.eet || []), rec];
+  push(inv, rec);
+};
+async function resend() { // finish what the user already confirmed but the network interrupted
+  if (!cert || !navigator.onLine) return;
+  for (const inv of db.invoices) { const r = lastEet(inv); if (r?.status === 'pending' && r.test === cert.test) await push(inv, r); }
+}
+addEventListener('online', resend);
+function drawLink() {
+  $('ec-unit').value = db.eet.unit; $('ec-pos').value = db.eet.pos; $('ec-pass').value = ''; $('ec-file').value = ''; $('ec-err').textContent = '';
+  $('ec-test').hidden = $('ec-del').hidden = !cert; $('ec-del').textContent = 'حذف الشهادة من التليفون';
+  if (!cert) return say('ec-state', 'غير مربوط. تحتاج شهادة ورقم وحدة تسجيل من بوابة MOJE daně (DIS+). الشهادة تبقى على هذا التليفون ولا تدخل في النسخة الاحتياطية.');
+  const left = Math.floor((new Date(cert.until) - new Date()) / 864e5);
+  say('ec-state', `${cert.test ? 'شهادة تجريبية' : 'مربوط'}: ${cert.eic}، صالحة حتى ${C.date(cert.until.slice(0, 10))}.${left < 30 ? ' جددها الآن من بوابة MOJE daně.' : ''}`, left < 30);
+}
+$('ec-save').onclick = async () => {
+  const f = $('ec-file').files[0], pass = $('ec-pass').value.trim(), unit = $('ec-unit').value.trim(), pos = $('ec-pos').value.trim();
+  const err = !Eet.okUnit(unit) ? 'رقم وحدة التسجيل غير صحيح. انسخه من بوابة MOJE daně (آخر رقم فيه 1 أو 2 أو 3 أو 4).' : !Eet.okPos(pos) ? 'اسم الجهاز بحروف لاتينية وأرقام فقط.'
+    : !f && !cert ? 'اختر ملف الشهادة.' : f && !pass ? 'اكتب كلمة سر الشهادة.' : '';
+  $('ec-err').textContent = err; if (err) return;
+  if (f) {
+    try { cert = await Eet.importP12(await f.arrayBuffer(), pass); }
+    catch (e) { $('ec-err').textContent = { password: 'كلمة سر الشهادة غير صحيحة.', notEet: 'هذه ليست شهادة EET 2.0.', expired: 'الشهادة منتهية.', file: 'الملف ليس شهادة صحيحة.' }[e.message] || 'تعذّر حفظ الشهادة على التليفون.'; return; }
+  }
+  db.eet = { unit, pos }; save(); drawLink(); toast('تم حفظ الربط');
+};
+$('ec-test').onclick = async () => {
+  if (!Eet.okUnit(db.eet.unit) || !Eet.okPos(db.eet.pos)) { $('ec-err').textContent = 'احفظ الربط أولًا.'; return; }
+  $('ec-err').textContent = ''; $('ec-test').disabled = true;
+  const a = await Eet.send({ at: Eet.stamp(new Date()), sum: 100, eic: cert.eic, unit: db.eet.unit, pos: db.eet.pos, num: 'TEST' }, cert, true);
+  $('ec-test').disabled = false;
+  if (a.status === 'checked') say('ec-state', 'الاتصال سليم. لم تُسجل أي عملية.' + (a.warn ? ' تنبيه: ' + a.warn : ''));
+  else $('ec-err').textContent = 'فشل الاختبار. ' + (WHY[a.err] || a.err || '');
+};
+$('ec-del').onclick = async () => {
+  if (!$('ec-del').textContent.includes('مرة ثانية')) { $('ec-del').textContent = 'اضغط مرة ثانية لحذف الشهادة'; return; }
+  await Eet.dropCert(); cert = null; drawLink(); toast('تم حذف الشهادة');
+};
+Eet.getCert().then(c => { cert = c || null; if (!$('v-me').hidden) drawLink(); if (current) drawEet(); return resend(); });
 
 /* ---------- signature and stamp ---------- */
 // Images live once in db.images; invoices only keep the id, so old invoices stay as issued and storage stays small.
