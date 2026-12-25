@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<title>Faktury</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Faktury"><meta name="theme-color" content="#0b5d4e">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101815);--field:light-dark(#eef4f2,#1c2925);--ink:light-dark(#16202b,#edf3f1);--mute:light-dark(#54616c,#a3b3ad);--acc:light-dark(#0b5d4e,#5fd0b5);--on:light-dark(#fff,#06231c);--line:light-dark(#d5ddda,#2c3b36);--bad:light-dark(#b3261e,#ff9b90)}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"SF Arabic",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+header{background:#0b5d4e;color:#fff;padding:calc(env(safe-area-inset-top) + 14px) 18px 16px}
+h1{font-size:26px;margin:0;line-height:1.2}h2{font-size:19px;margin:30px 0 8px}
+main{max-width:640px;margin:auto;padding:4px 18px calc(110px + env(safe-area-inset-bottom))}
+nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:2}
+nav button{flex:1;background:none;color:var(--mute);border:0;border-top:3px solid transparent;border-radius:0;min-height:56px;font-weight:600}
+nav button[aria-current=page]{color:var(--acc);border-top-color:var(--acc)}
+label{display:block;margin:12px 0 4px;font-size:15px;color:var(--mute)}bdi{font-weight:600}
+input,select,textarea{width:100%;min-height:48px;padding:10px 12px;font:inherit;color:var(--ink);background:var(--field);border:1px solid transparent;border-radius:10px;direction:ltr;text-align:left;-webkit-appearance:none;appearance:none}
+input[readonly]{background:none;border:1px dashed var(--line);font-weight:700}
+:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button{font:inherit;min-height:48px;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--ink);cursor:pointer}
+.main{background:var(--acc);color:var(--on);border-color:transparent;font-weight:700;width:100%;font-size:18px;min-height:54px}
+.quiet{border:0;color:var(--acc);font-weight:600;padding-inline:4px}.bad{color:var(--bad)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}.acts button{flex:1 1 40%}
+.msg{font-size:15px;margin:6px 0 0;color:var(--mute)}.msg.bad{color:var(--bad)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.chips button{min-height:44px;padding:6px 12px;background:var(--field);border:0;direction:ltr;text-align:left;overflow-wrap:anywhere}
+.item{border-top:1px solid var(--line);padding:4px 0 12px}
+.total{display:flex;justify-content:space-between;align-items:baseline;font-size:19px;margin:18px 0}.total b{font-size:26px;direction:ltr}
+.inv{display:grid;grid-template-columns:1fr auto;width:100%;text-align:start;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 0;gap:2px 12px}
+.inv span{color:var(--mute);font-size:15px}.inv b{overflow-wrap:anywhere}
+.sheet{display:block;width:100%;background:#fff;border:1px solid var(--line);margin:14px 0}
+.svc{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:4px 0}.svc span{flex:1;direction:ltr;text-align:left;overflow-wrap:anywhere}
+#toast{position:fixed;inset:auto 18px calc(76px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:10px;z-index:3;text-align:center}
+</style></head><body>
+<header><h1 id="title">فاتورة جديدة</h1></header>
+<main>
+<section id="v-new"><form id="f" autocomplete="off" novalidate>
+  <p id="setup" class="msg bad" hidden>ابدأ بإدخال بياناتك من صفحة «بياناتي».</p>
+  <h2>الزبون</h2>
+  <label for="c-ico">رقم الشركة <bdi>IČO</bdi></label><input id="c-ico" inputmode="numeric" maxlength="11">
+  <p id="c-msg" class="msg" role="status"></p>
+  <div class="chips" id="c-chips"></div>
+  <label for="c-name">الاسم <bdi>Název</bdi></label><input id="c-name">
+  <label for="c-street">الشارع <bdi>Ulice</bdi></label><input id="c-street">
+  <label for="c-city">الرمز البريدي والمدينة <bdi>PSČ, obec</bdi></label><input id="c-city">
+  <label for="c-dic"><bdi>DIČ</bdi> (لو موجود)</label><input id="c-dic">
+  <label for="c-email">إيميل الزبون</label><input id="c-email" type="email" inputmode="email" autocapitalize="none">
+  <h2>الفاتورة</h2>
+  <div class="row"><div><label for="number">رقم الفاتورة</label><input id="number"></div>
+  <div><label for="vs"><bdi>Variabilní symbol</bdi></label><input id="vs" readonly tabindex="-1"></div></div>
+  <p id="n-msg" class="msg" role="status"></p>
+  <div class="row"><div><label for="issued">تاريخ الإصدار</label><input id="issued" type="date"></div>
+  <div><label for="delivered">تاريخ تنفيذ الخدمة</label><input id="delivered" type="date"></div>
+  <div><label for="due">تاريخ الاستحقاق</label><input id="due" type="date"></div>
+  <div><label for="pay">طريقة الدفع</label><select id="pay"><option value="transfer">تحويل بنكي</option><option value="cash">كاش</option></select></div></div>
+  <div id="acc-box"><label for="account">رقم حسابك البنكي <bdi>Číslo účtu</bdi></label><input id="account" placeholder="123456789/0100"><p id="acc-msg" class="msg" role="status"></p></div>
+  <p id="eet" class="msg" hidden>الدفع الكاش يدخل في تسجيل المبيعات EET 2.0 من 1. 1. 2027. التطبيق لا يسجل فيه، راجع محاسبك.</p>
+  <h2>الخدمة</h2>
+  <div class="chips" id="s-chips"></div>
+  <div id="items"></div>
+  <button type="button" class="quiet" id="add">إضافة خدمة أخرى</button>
+  <label for="note">ملاحظة على الفاتورة (اختياري، بالتشيكية)</label><textarea id="note" rows="2"></textarea>
+  <div class="total"><span>الإجمالي</span><b id="sum"></b></div>
+  <p id="err" class="msg bad" role="alert"></p>
+  <button class="main">حفظ وعرض الفاتورة</button>
+</form></section>
+
+<section id="v-list" hidden><p id="year" class="msg"></p><label for="q">بحث بالاسم أو الرقم</label><input id="q" type="search"><div id="list"></div></section>
+
+<section id="v-show" hidden><div id="sheet"></div>
+  <p class="msg">إيميل الزبون: <bdi id="to" dir="ltr"></bdi></p>
+  <div class="acts"><button class="main" id="send">إرسال الفاتورة بالإيميل</button></div>
+  <p class="msg" id="how">اختر Mail من القائمة، ثم الصق الإيميل في خانة المستلم. الإيميل يُنسخ تلقائيًا.</p>
+  <div class="acts"><button id="copy">نسخ إيميل الزبون</button><button id="save">حفظ PDF</button><button id="paid"></button><button id="dup">فاتورة جديدة بنفس البيانات</button><button id="del" class="bad">حذف</button></div>
+</section>
+
+<section id="v-me" hidden><form id="m" novalidate>
+  <h2>بياناتي على الفاتورة</h2>
+  <label for="m-ico">رقمي <bdi>IČO</bdi></label><input id="m-ico" inputmode="numeric" maxlength="11"><p id="m-msg" class="msg" role="status"></p>
+  <label for="m-name">الاسم <bdi>Jméno / firma</bdi></label><input id="m-name">
+  <label for="m-street">الشارع <bdi>Ulice</bdi></label><input id="m-street">
+  <label for="m-city">الرمز البريدي والمدينة <bdi>PSČ, obec</bdi></label><input id="m-city">
+  <label for="m-registry">القيد في السجل <bdi>Zápis v rejstříku</bdi></label><input id="m-registry">
+  <label for="m-account">الحساب البنكي <bdi>Číslo účtu</bdi></label><input id="m-account" placeholder="123456789/0100"><p id="a-msg" class="msg" role="status"></p>
+  <label for="m-issuer">اسم من يصدر الفاتورة <bdi>Vystavil</bdi></label><input id="m-issuer">
+  <label for="m-phone">التليفون</label><input id="m-phone" type="tel">
+  <label for="m-email">إيميلي</label><input id="m-email" type="email" autocapitalize="none">
+  <label for="m-days">مدة السداد بالأيام</label><input id="m-days" inputmode="numeric">
+  <p class="msg">عبارة <bdi>Nejsem plátce DPH</bdi> تُطبع على كل فاتورة.</p>
+  <p id="m-err" class="msg bad" role="alert"></p><button class="main">حفظ بياناتي</button></form>
+  <h2>الخدمات المحفوظة</h2><div id="svcs"></div>
+  <h2>نسخة احتياطية</h2><p class="msg">الفواتير محفوظة على هذا التليفون فقط. احفظ نسخة في iCloud كل فترة.</p>
+  <div class="acts"><button id="bak">حفظ نسخة</button><button id="res">استرجاع نسخة</button></div><input id="file" type="file" accept=".json,application/json" hidden>
+</section>
+</main>
+<nav><button data-v="new">فاتورة جديدة</button><button data-v="list">الفواتير</button><button data-v="me">بياناتي</button></nav>
+<div id="toast" role="status" hidden></div>
+<script src="fonts.js"></script><script src="jspdf.umd.min.js"></script><script src="qrcode.js"></script><script src="core.js"></script><script src="app.js"></script>
+</body></html>
