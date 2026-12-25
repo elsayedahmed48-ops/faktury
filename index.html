@@ -31,6 +31,8 @@ button{font:inherit;min-height:48px;padding:10px 16px;border-radius:10px;border:
 .inv span{color:var(--mute);font-size:15px}.inv b{overflow-wrap:anywhere}
 .sheet{display:block;width:100%;background:#fff;border:1px solid var(--line);margin:14px 0}
 .svc{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:4px 0}.svc span{flex:1;direction:ltr;text-align:left;overflow-wrap:anywhere}
+#pad{display:block;width:100%;height:180px;background:#fff;border:1px dashed #8a979f;border-radius:10px;touch-action:none}
+.mark{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line);padding:10px 0}.mark img{height:70px;max-width:55%;object-fit:contain;background:#fff;border-radius:6px;padding:4px;margin-inline-start:auto}
 #toast{position:fixed;inset:auto 18px calc(76px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:10px;z-index:3;text-align:center}
 </style></head><body>
 <header><h1 id="title">فاتورة جديدة</h1></header>
@@ -89,6 +91,11 @@ button{font:inherit;min-height:48px;padding:10px 16px;border-radius:10px;border:
   <label for="m-days">مدة السداد بالأيام</label><input id="m-days" inputmode="numeric">
   <p class="msg">عبارة <bdi>Nejsem plátce DPH</bdi> تُطبع على كل فاتورة.</p>
   <p id="m-err" class="msg bad" role="alert"></p><button class="main">حفظ بياناتي</button></form>
+  <h2>الإمضاء والختم</h2><p class="msg">يُطبعان على كل فاتورة جديدة. يُحفظان على هذا التليفون فقط.</p>
+  <label for="pad">ارسم إمضاءك هنا بإصبعك</label><canvas id="pad"></canvas>
+  <div class="acts"><button id="pad-ok">حفظ الإمضاء</button><button id="pad-no">مسح الرسم</button><button data-pick="sign">إمضاء من صورة</button><button data-pick="stamp">ختم من صورة</button></div>
+  <p class="msg">للصورة: صوّر الإمضاء أو الختم من فوق على ورقة بيضاء، بدون أي شيء آخر في الصورة.</p>
+  <div id="marks"></div><input id="img" type="file" accept="image/*" hidden>
   <h2>الخدمات المحفوظة</h2><div id="svcs"></div>
   <h2>نسخة احتياطية</h2><p class="msg">الفواتير محفوظة على هذا التليفون فقط. احفظ نسخة في iCloud كل فترة.</p>
   <div class="acts"><button id="bak">حفظ نسخة</button><button id="res">استرجاع نسخة</button></div><input id="file" type="file" accept=".json,application/json" hidden>

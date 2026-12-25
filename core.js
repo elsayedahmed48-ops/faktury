@@ -131,8 +131,8 @@ const Core = (() => {
       for (const l of ls) { T(l, L, y); y += 4.9; }
       g.line(L, y - 1.2, R, y - 1.2, LINE, 0.2); y += 4.4;
     }
-    const code = spayd(inv);
-    room(code ? 58 : 38);
+    const code = spayd(inv), marks = [me.sign, me.stamp].filter(m => m && m.d);
+    room(marks.length ? 64 : code ? 58 : 38);
     y += 5;
     T('Celkem k úhradě', 110, y + 2, { size: 11, color: MUTE });
     T(money(total(inv)), R, y + 3, { size: 18, bold: true, color: ACC, align: 'right' });
@@ -147,7 +147,12 @@ const Core = (() => {
       T('QR Platba', L, y + 37, { size: 9, color: MUTE });
     }
     T('Vystavil: ' + (me.issuer || me.name), 110, y + 24, { size: 9, color: MUTE });
-    y += code ? 44 : 32;
+    // signature and stamp side by side under the issuer's name
+    marks.forEach((m, i) => {
+      const k = Math.min(40 / m.w, 26 / m.h), w = m.w * k, h = m.h * k;
+      g.image(m.d, 110 + i * 42 + (marks.length > 1 ? (40 - w) / 2 : 0), y + 27 + (26 - h) / 2, w, h);
+    });
+    y += marks.length ? 60 : code ? 44 : 32;
     if (inv.note) for (const l of wrap(inv.note, R - L, 9.5)) { room(6); T(l, L, y, { size: 9.5 }); y += 4.8; }
     return page;
   }
@@ -166,7 +171,8 @@ const Core = (() => {
       wrap: wrapper(d), page: () => d.addPage(),
       text(s, x, y, o) { d.setFont('F', o.bold ? 'bold' : 'normal'); d.setFontSize(o.size); d.setTextColor(o.color); d.text(s, x, y, { align: o.align || 'left' }); },
       line(a, b, c, e, col, w) { d.setDrawColor(col); d.setLineWidth(w); d.line(a, b, c, e); },
-      rect(x, y, w, h, col) { d.setFillColor(col); d.rect(x, y, w, h, 'F'); }
+      rect(x, y, w, h, col) { d.setFillColor(col); d.rect(x, y, w, h, 'F'); },
+      image(src, x, y, w, h) { d.addImage(src, 'PNG', x, y, w, h, undefined, 'FAST'); }
     });
     return d.output('blob');
   }
@@ -177,7 +183,8 @@ const Core = (() => {
       wrap: wrapper(newDoc()), page: () => pages.push([]),
       text(s, x, y, o) { put(`<text x="${x}" y="${y}" font-size="${o.size * 0.3528}" fill="${o.color}"${o.bold ? ' font-weight="700"' : ''}${o.align ? ' text-anchor="end"' : ''}>${esc(s)}</text>`); },
       line(a, b, c, e, col, w) { put(`<line x1="${a}" y1="${b}" x2="${c}" y2="${e}" stroke="${col}" stroke-width="${w}"/>`); },
-      rect(x, y, w, h, col) { put(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${col}"/>`); }
+      rect(x, y, w, h, col) { put(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${col}"/>`); },
+      image(src, x, y, w, h) { put(`<image href="${esc(src)}" x="${x}" y="${y}" width="${w}" height="${h}"/>`); }
     });
     return pages.map(p => `<svg class="sheet" viewBox="0 0 210 297" direction="ltr" font-family="Arial,Helvetica,'Liberation Sans',sans-serif" role="img" aria-label="Faktura">${p.join('')}</svg>`).join('');
   }

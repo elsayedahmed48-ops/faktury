@@ -1,5 +1,5 @@
 // Works offline; when online the newest files win.
-const CACHE = 'faktury-2', FILES = ['./', 'index.html', 'app.js', 'core.js', 'fonts.js', 'jspdf.umd.min.js', 'qrcode.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'faktury-3', FILES = ['./', 'index.html', 'app.js', 'core.js', 'fonts.js', 'jspdf.umd.min.js', 'qrcode.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); });
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {

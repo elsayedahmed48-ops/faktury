@@ -1,6 +1,6 @@
 {
 const $ = id => document.getElementById(id), C = Core, esc = C.esc, KEY = 'faktury_v1';
-const blank = () => ({ me: { days: 14 }, customers: {}, services: [], invoices: [], draft: null });
+const blank = () => ({ me: { days: 14 }, customers: {}, services: [], invoices: [], images: {}, draft: null });
 let db = blank(), current = null, armed = 0;
 try { db = { ...blank(), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { }
 function save() {
@@ -132,12 +132,12 @@ $('f').onsubmit = e => {
 /* ---------- one invoice ---------- */
 function show(id) {
   current = db.invoices.find(i => i.id === id); armed = 0;
-  $('sheet').innerHTML = C.svg(current);
+  $('sheet').innerHTML = C.svg(full(current));
   $('to').textContent = current.customer.email || '—'; $('copy').hidden = $('how').hidden = !current.customer.email;
   $('paid').textContent = current.paid ? 'إلغاء علامة مدفوعة' : 'تم الدفع'; $('del').textContent = 'حذف';
   go('show');
 }
-const pdfFile = () => new File([C.pdf(current)], 'Faktura_' + current.number.replace(/[^\w-]+/g, '-') + '.pdf', { type: 'application/pdf' });
+const pdfFile = () => new File([C.pdf(full(current))], 'Faktura_' + current.number.replace(/[^\w-]+/g, '-') + '.pdf', { type: 'application/pdf' });
 function download(f) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
 async function share(data) {
   if (navigator.canShare?.(data)) { try { await navigator.share(data); return true; } catch (e) { if (e.name === 'AbortError') return true; } }
@@ -181,7 +181,7 @@ $('list').onclick = e => { const b = e.target.closest('[data-id]'); if (b) show(
 /* ---------- my details ---------- */
 const MINE = ['ico', 'name', 'street', 'city', 'registry', 'account', 'issuer', 'phone', 'email', 'days'];
 function drawMe() {
-  MINE.forEach(k => $('m-' + k).value = db.me[k] ?? ''); say('m-msg', ''); $('m-err').textContent = ''; acct();
+  MINE.forEach(k => $('m-' + k).value = db.me[k] ?? ''); say('m-msg', ''); $('m-err').textContent = ''; acct(); clearPad(); drawMarks();
   $('svcs').innerHTML = db.services.map((s, i) => `<div class="svc"><span>${esc(s.name)}, ${esc(s.price)} Kč</span><button class="quiet bad" data-d="${i}">حذف</button></div>`).join('') || '<p class="msg">تُحفظ الخدمات تلقائيًا مع أول فاتورة.</p>';
 }
 function acct() { const a = $('m-account').value.trim(); say('a-msg', a && !C.toIban(a) ? 'رقم الحساب غير صحيح.' : a ? 'صحيح. سيظهر رمز QR Platba على الفاتورة.' : '', a && !C.toIban(a)); }
@@ -201,7 +201,7 @@ $('m').onsubmit = e => {
   const err = !C.validIco(m.ico) ? 'رقم IČO غير صحيح.' : !m.name || !m.city ? 'اكتب الاسم والعنوان.' : m.account && !C.toIban(m.account) ? 'رقم الحساب غير صحيح.'
     : C.unprintable(MINE.map(k => m[k]).join('\n')) ? 'استخدم حروفًا لاتينية فقط.' : !/^\d{1,3}$/.test(m.days) ? 'اكتب مدة السداد بالأيام.' : '';
   $('m-err').textContent = err; if (err) return;
-  db.me = { ...m, ico: C.normIco(m.ico) };
+  db.me = { ...m, ico: C.normIco(m.ico), sign: db.me.sign, stamp: db.me.stamp };
   if (save()) { if (!db.draft) load(fresh()); else { $('account').value = db.me.account; sync(); keep(); } toast('تم الحفظ'); go('new'); }
 };
 $('svcs').onclick = e => { const i = e.target.dataset.d; if (i !== undefined) { db.services.splice(+i, 1); save(); drawMe(); } };
@@ -217,10 +217,88 @@ $('file').onchange = async e => {
     db.invoices = [...db.invoices, ...add].sort((a, b) => a.issued < b.issued ? -1 : a.issued > b.issued ? 1 : 0);
     db.customers = { ...d.customers, ...db.customers };
     db.services = [...db.services, ...d.services.filter(s => !db.services.some(x => x.name === s.name))];
+    db.images = { ...d.images, ...db.images };
     if (!db.me.name) db.me = d.me;
     save(); drawMe(); toast(`تم استرجاع ${add.length} فاتورة`);
   } catch { toast('الملف ليس نسخة احتياطية صحيحة'); }
 };
+
+/* ---------- signature and stamp ---------- */
+// Images live once in db.images; invoices only keep the id, so old invoices stay as issued and storage stays small.
+const full = inv => ({ ...inv, me: { ...inv.me, sign: db.images[inv.me.sign], stamp: db.images[inv.me.stamp] } });
+const MARKS = { sign: 'الإمضاء', stamp: 'الختم' };
+function setMark(kind, img) {
+  const old = db.me[kind], id = img && Date.now().toString(36);
+  if (img) db.images[id] = img;
+  db.me[kind] = id || undefined;
+  const dropped = old && !db.invoices.some(i => i.me[kind] === old) ? db.images[old] : null;
+  if (dropped) delete db.images[old];
+  if (!save()) { if (img) delete db.images[id]; if (dropped) db.images[old] = dropped; db.me[kind] = old; return; }
+  drawMarks(); toast(img ? `تم حفظ ${MARKS[kind]}` : `تم حذف ${MARKS[kind]}`);
+}
+function drawMarks() {
+  $('marks').innerHTML = Object.keys(MARKS).filter(k => db.images[db.me[k]]).map(k => `<div class="mark"><b>${MARKS[k]}</b><button class="quiet bad" data-x="${k}">حذف</button><img alt="" src="${esc(db.images[db.me[k]].d)}"></div>`).join('');
+}
+$('marks').onclick = e => { if (e.target.dataset.x) setMark(e.target.dataset.x, null); };
+// crop to the visible ink and shrink; null when there is none
+function crop(cv) {
+  const { width: W, height: H } = cv, px = cv.getContext('2d').getImageData(0, 0, W, H).data;
+  let a = W, b = H, c = -1, d = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (px[(y * W + x) * 4 + 3] > 90) { if (x < a) a = x; if (x > c) c = x; if (y < b) b = y; if (y > d) d = y; }
+  if (c - a < 8 || d - b < 3) return null;
+  a = Math.max(0, a - 3); b = Math.max(0, b - 3); c = Math.min(W - 1, c + 3); d = Math.min(H - 1, d + 3);
+  const w = c - a + 1, h = d - b + 1, k = Math.min(1, 480 / Math.max(w, h)), o = document.createElement('canvas');
+  o.width = Math.max(1, Math.round(w * k)); o.height = Math.max(1, Math.round(h * k));
+  o.getContext('2d').drawImage(cv, a, b, w, h, 0, 0, o.width, o.height);
+  return { d: o.toDataURL('image/png'), w: o.width, h: o.height };
+}
+// photo -> ink on transparent: compare each pixel with the paper brightness around it, so shadows vanish
+async function clean(file) {
+  const im = new Image(); im.src = URL.createObjectURL(file);
+  try { await im.decode(); } finally { URL.revokeObjectURL(im.src); }
+  const k = Math.min(1, 900 / Math.max(im.naturalWidth, im.naturalHeight)), cv = document.createElement('canvas');
+  const W = cv.width = Math.round(im.naturalWidth * k), H = cv.height = Math.round(im.naturalHeight * k), x2 = cv.getContext('2d');
+  x2.fillStyle = '#fff'; x2.fillRect(0, 0, W, H); x2.drawImage(im, 0, 0, W, H);
+  const id = x2.getImageData(0, 0, W, H), p = id.data, N = 10, grid = [];
+  const low = i => Math.min(p[i], p[i + 1], p[i + 2]);
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const v = [];
+    for (let y = Math.floor(r * H / N); y < (r + 1) * H / N; y += 3) for (let x = Math.floor(c * W / N); x < (c + 1) * W / N; x += 3) v.push(low((Math.min(y, H - 1) * W + Math.min(x, W - 1)) * 4));
+    v.sort((a, b) => a - b); grid.push(v[Math.floor(v.length * .85)]);
+  }
+  const at = (r, c) => grid[Math.min(N - 1, Math.max(0, r)) * N + Math.min(N - 1, Math.max(0, c))];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const gy = (y + .5) * N / H - .5, gx = (x + .5) * N / W - .5, r = Math.floor(gy), c = Math.floor(gx), fy = gy - r, fx = gx - c;
+    const bg = Math.max(40, (at(r, c) * (1 - fx) + at(r, c + 1) * fx) * (1 - fy) + (at(r + 1, c) * (1 - fx) + at(r + 1, c + 1) * fx) * fy);
+    const i = (y * W + x) * 4;
+    p[i + 3] = 255 * Math.min(1, Math.max(0, (.84 - low(i) / bg) / .22));
+    for (let j = 0; j < 3; j++) p[i + j] = Math.min(255, p[i + j] * 235 / bg);
+  }
+  x2.putImageData(id, 0, 0);
+  return crop(cv);
+}
+let pick = '';
+document.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { pick = b.dataset.pick; $('img').click(); });
+$('img').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const m = await clean(f); m ? setMark(pick, m) : toast('لم أجد شيئًا واضحًا في الصورة. صوّره على ورقة بيضاء.'); }
+  catch { toast('تعذّر فتح الصورة'); }
+};
+const pad = $('pad'), ink = pad.getContext('2d'); let pt = null;
+function clearPad() {
+  const r = devicePixelRatio || 1; pad.width = pad.clientWidth * r; pad.height = pad.clientHeight * r;
+  ink.scale(r, r); ink.lineWidth = 2.6; ink.lineCap = ink.lineJoin = 'round'; ink.strokeStyle = '#1b2f73';
+}
+const pos = e => { const r = pad.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+pad.onpointerdown = e => { e.preventDefault(); pad.setPointerCapture(e.pointerId); const p = pos(e); pt = { p, m: p }; };
+pad.onpointermove = e => {
+  if (!pt) return;
+  const p = pos(e), m = [(pt.p[0] + p[0]) / 2, (pt.p[1] + p[1]) / 2];
+  ink.beginPath(); ink.moveTo(...pt.m); ink.quadraticCurveTo(...pt.p, ...m); ink.stroke(); pt = { p, m };
+};
+pad.onpointerup = pad.onpointercancel = () => pt = null;
+$('pad-no').onclick = clearPad;
+$('pad-ok').onclick = () => { const m = crop(pad); if (!m) return toast('ارسم إمضاءك أولًا'); setMark('sign', m); clearPad(); };
 
 const today = C.isoLocal(new Date());
 load(db.draft ? (db.draft.day === today ? db.draft : { ...db.draft, issued: today, due: C.addDays(today, +db.me.days || 14) }) : fresh());
